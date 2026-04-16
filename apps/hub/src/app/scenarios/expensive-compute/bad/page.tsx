@@ -1,85 +1,132 @@
 "use client";
 
-/**
- * BAD: Expensive Computation in Render
- *
- * Problem: slowFibonacci runs on *every* render — including re-renders caused
- * by the unrelated `theme` toggle. There is no caching; the same input
- * recomputes from scratch each time.
- *
- * How to observe:
- *   1. Chrome DevTools → Performance → Record
- *   2. Toggle the theme switch rapidly 5–10 times
- *   3. Stop recording
- *   4. In the flame chart look for long yellow "Scripting" blocks.
- *      Each one is a render that blocked the main thread.
- *   5. Also try: React DevTools Profiler — each render bar will be very tall.
- */
-
 import { useState } from "react";
-import Link from "next/link";
+import { ScenarioLayout } from "@/components/scenario/ScenarioLayout";
+import { RenderTracker } from "@/components/scenario/RenderTracker";
 
-// Deliberately slow recursive fibonacci — O(2^n)
-function slowFibonacci(n: number): number {
+// Deliberately O(2^n) recursive fibonacci
+function slowFib(n: number): number {
   if (n <= 1) return n;
-  return slowFibonacci(n - 1) + slowFibonacci(n - 2);
+  return slowFib(n - 1) + slowFib(n - 2);
 }
 
 export default function ExpensiveComputeBad() {
-  const [n, setN] = useState(38);
+  const [n, setN] = useState(36);
   const [dark, setDark] = useState(true);
 
   // Runs on EVERY render — even when only `dark` changed
-  const result = slowFibonacci(n);
+  const t0 = performance.now();
+  const result = slowFib(n);
+  const computeMs = Math.round(performance.now() - t0);
 
   return (
-    <main
-      className={`max-w-2xl mx-auto px-6 py-12 flex flex-col gap-8 ${
-        dark ? "text-white" : "text-gray-900"
-      }`}
-    >
-      <header className="flex flex-col gap-2">
-        <div className="flex items-center gap-3">
-          <span className="text-xs font-mono px-2 py-1 rounded bg-red-950 text-red-400 border border-red-800">
-            BAD
-          </span>
-          <h1 className="text-2xl font-bold">Expensive Computations</h1>
+    <ScenarioLayout
+      title="Expensive Computations"
+      variant="bad"
+      slug="expensive-compute"
+      why={{
+        headline:
+          "slowFib(n) runs synchronously inside render on every state change — including the unrelated theme toggle.",
+        points: [
+          "No useMemo: the result is recomputed from scratch each render",
+          "O(2^n) complexity — fib(36) requires ~150 million recursive calls",
+          "Theme toggle triggers a parent re-render, which re-runs the computation even though n hasn't changed",
+          "Each recompute blocks the main thread for 100–500ms at n=36",
+        ],
+        note: "Toggle the theme and watch the UI freeze. The computation blocks painting.",
+      }}
+      guides={[
+        {
+          tool: "chrome-performance",
+          steps: [
+            "DevTools → Performance → 4× CPU throttle → ● Record",
+            "Click 'Toggle theme' 5 times quickly → ■ Stop",
+            "In the Main timeline find the large yellow scripting blocks",
+            "Click one → look at the call stack. slowFib will dominate it",
+            "Check the Long Tasks section (red triangles) — each toggle is a long task",
+          ],
+          lookFor: {
+            bad: "100–500ms long scripting blocks on every theme toggle. The page is unresponsive during each one.",
+            good: "Theme toggles are <1ms. Computation only runs when the n slider changes.",
+          },
+        },
+        {
+          tool: "react-profiler",
+          steps: [
+            "Open ⚛ Profiler → ● Record",
+            "Click 'Toggle theme' 5 times → ■ Stop",
+            "Each commit bar is very tall (slow render) even though n didn't change",
+            "The ranked chart shows this component at the top by self-time",
+          ],
+          lookFor: {
+            bad: "Tall bars on every theme toggle commit. Every render costs 100–500ms.",
+            good: "Theme toggle commits are tiny. Only n-change commits are tall.",
+          },
+        },
+      ]}
+      metrics={
+        <div className="flex flex-wrap gap-6 text-sm">
+          <Metric label="n" value={n} />
+          <Metric label="fib(n)" value={result} />
+          <Metric label="Compute time" unit="ms" value={computeMs} danger={computeMs > 50} />
+          <Metric label="Triggered by" value={dark ? "dark" : "light"} isString />
         </div>
-        <p className="text-sm opacity-70">
-          Toggling the theme re-runs fibonacci(n) from scratch every time.
-          Notice the UI lag.
-        </p>
-      </header>
+      }
+    >
+      <div className={`flex flex-col gap-5 ${dark ? "text-white" : "text-gray-900"}`}>
+        <div className="flex items-center gap-3">
+          <RenderTracker label="page renders" wasted />
+        </div>
 
-      <div className="flex flex-col gap-4 rounded-xl border border-gray-700 bg-gray-800 p-6">
-        <label className="flex flex-col gap-1">
-          <span className="text-sm text-gray-300">n = {n}</span>
+        <label className="flex flex-col gap-2">
+          <span className="text-sm text-gray-400">n = {n} (drag to change)</span>
           <input
             type="range"
-            min={30}
-            max={42}
+            min={28}
+            max={40}
             value={n}
             onChange={(e) => setN(Number(e.target.value))}
-            className="w-full"
+            className="w-full max-w-sm"
           />
         </label>
 
-        <p className="text-lg font-mono text-yellow-300">
-          fibonacci({n}) = {result}
-        </p>
+        <div className="rounded-lg border border-gray-700 bg-gray-800 px-4 py-3 font-mono text-sm">
+          <span className="text-gray-400">fibonacci({n}) = </span>
+          <span className="text-yellow-300 font-bold">{result}</span>
+          <span className="text-red-400 ml-4">({computeMs}ms)</span>
+        </div>
+
+        <button
+          onClick={() => setDark((d) => !d)}
+          className="self-start rounded-md bg-red-700 hover:bg-red-600 text-white px-4 py-1.5 text-sm font-medium transition-colors"
+        >
+          Toggle theme — triggers recompute even though n is unchanged
+        </button>
       </div>
+    </ScenarioLayout>
+  );
+}
 
-      {/* This toggle has nothing to do with fibonacci */}
-      <button
-        onClick={() => setDark((d) => !d)}
-        className="self-start rounded-lg bg-red-700 hover:bg-red-600 text-white px-4 py-2 text-sm font-medium transition-colors"
-      >
-        Toggle theme (unrelated — but still triggers recompute)
-      </button>
-
-      <Link href="/scenarios/expensive-compute/good" className="text-sm text-green-400 hover:underline">
-        → See the fixed version
-      </Link>
-    </main>
+function Metric({
+  label,
+  value,
+  unit,
+  danger,
+  isString,
+}: {
+  label: string;
+  value: number | string;
+  unit?: string;
+  danger?: boolean;
+  isString?: boolean;
+}) {
+  return (
+    <div className="flex flex-col gap-0.5">
+      <p className="text-xs text-gray-500">{label}</p>
+      <p className={`text-xl font-mono font-bold ${danger ? "text-red-400" : "text-white"}`}>
+        {isString ? value : typeof value === "number" ? value.toLocaleString() : value}
+        {unit && <span className="text-sm text-gray-500 ml-1">{unit}</span>}
+      </p>
+    </div>
   );
 }

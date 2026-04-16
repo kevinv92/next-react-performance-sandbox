@@ -1,26 +1,10 @@
 "use client";
 
-/**
- * BAD: Context Thrashing
- *
- * Problem: A single AppContext holds both `user` and `notifications`.
- * Any update to notifications (even unrelated to user data) re-renders
- * EVERY consumer — including UserProfile which only reads `user`.
- *
- * How to observe:
- *   1. React DevTools → Profiler → Start profiling
- *   2. Click "Add notification" several times
- *   3. Stop — the flame graph shows UserProfile re-rendering on every click
- *      even though user data never changed.
- *
- * The problem scales: in a real app with 50+ context consumers, adding
- * a single notification re-renders half the tree.
- */
-
 import { createContext, useContext, useState } from "react";
-import Link from "next/link";
+import { ScenarioLayout } from "@/components/scenario/ScenarioLayout";
+import { RenderTracker } from "@/components/scenario/RenderTracker";
 
-// ----- One big context for everything -----
+// ── One monolithic context ────────────────────────────────────────────────────
 type AppState = {
   user: { name: string; email: string };
   notifications: string[];
@@ -28,26 +12,26 @@ type AppState = {
 };
 
 const AppContext = createContext<AppState | null>(null);
-
 function useApp() {
   const ctx = useContext(AppContext);
   if (!ctx) throw new Error("Missing AppContext");
   return ctx;
 }
 
-// Only reads `user` — but still re-renders when notifications change
+// Reads ONLY user — but re-renders every time notifications change
 function UserProfile() {
   const { user } = useApp();
-
-  // Visible busy-work so the profiler shows the wasted render
   const start = performance.now();
-  while (performance.now() - start < 3) {}
-
+  while (performance.now() - start < 5) {} // visible busy-work
   return (
-    <div className="rounded-lg border border-gray-700 bg-gray-800 p-4">
-      <p className="text-sm text-gray-400 mb-1">Logged in as</p>
-      <p className="font-semibold text-white">{user.name}</p>
-      <p className="text-sm text-gray-400">{user.email}</p>
+    <div className="rounded-lg border border-gray-700 bg-gray-800 p-4 flex items-center justify-between">
+      <div>
+        <p className="text-xs text-gray-500 mb-0.5">Logged in as</p>
+        <p className="font-semibold text-white">{user.name}</p>
+        <p className="text-sm text-gray-400">{user.email}</p>
+      </div>
+      {/* wasted: this should NOT re-render when notifications change */}
+      <RenderTracker label="UserProfile" wasted />
     </div>
   );
 }
@@ -56,28 +40,33 @@ function NotificationList() {
   const { notifications } = useApp();
   return (
     <div className="rounded-lg border border-gray-700 bg-gray-800 p-4 flex flex-col gap-2">
-      <p className="text-sm text-gray-400">Notifications ({notifications.length})</p>
-      {notifications.map((n, i) => (
-        <p key={i} className="text-sm text-white font-mono">
-          {n}
-        </p>
+      <div className="flex items-center justify-between">
+        <p className="text-xs text-gray-500">Notifications ({notifications.length})</p>
+        <RenderTracker label="NotificationList" />
+      </div>
+      {notifications.slice(-5).map((n, i) => (
+        <p key={i} className="text-sm text-gray-300 font-mono">{n}</p>
       ))}
+      {notifications.length === 0 && (
+        <p className="text-xs text-gray-600 italic">No notifications yet</p>
+      )}
     </div>
   );
 }
 
-function AddNotificationButton() {
+function AddButton() {
   const { addNotification } = useApp();
   return (
     <button
       onClick={() => addNotification(`Alert at ${new Date().toLocaleTimeString()}`)}
-      className="self-start rounded-lg bg-red-700 hover:bg-red-600 text-white px-4 py-2 text-sm font-medium transition-colors"
+      className="self-start rounded-md bg-red-700 hover:bg-red-600 text-white px-4 py-1.5 text-sm font-medium transition-colors"
     >
       Add notification
     </button>
   );
 }
 
+// ── Page ──────────────────────────────────────────────────────────────────────
 export default function ContextThrashBad() {
   const [user] = useState({ name: "Kevin Arnold", email: "kevin@example.com" });
   const [notifications, setNotifications] = useState<string[]>([]);
@@ -87,28 +76,72 @@ export default function ContextThrashBad() {
 
   return (
     <AppContext.Provider value={{ user, notifications, addNotification }}>
-      <main className="max-w-2xl mx-auto px-6 py-12 flex flex-col gap-8">
-        <header className="flex flex-col gap-2">
-          <div className="flex items-center gap-3">
-            <span className="text-xs font-mono px-2 py-1 rounded bg-red-950 text-red-400 border border-red-800">
-              BAD
-            </span>
-            <h1 className="text-2xl font-bold text-white">Context Thrashing</h1>
+      <ScenarioLayout
+        title="Context Thrashing"
+        variant="bad"
+        slug="context-thrash"
+        why={{
+          headline:
+            "One context holds user + notifications. Any update re-renders ALL consumers — even UserProfile which only reads user.",
+          points: [
+            "React context consumers subscribe to the entire context object",
+            "When addNotification updates state, AppContext value is a new object reference",
+            "A new object reference triggers re-renders in every useContext(AppContext) call",
+            "UserProfile's user data never changes — its 5ms of work is 100% wasted on notification updates",
+          ],
+          note: "Watch UserProfile's render badge flash red on every notification. It should never re-render here.",
+        }}
+        guides={[
+          {
+            tool: "react-profiler",
+            steps: [
+              "⚛ Profiler → ● Record",
+              "Click 'Add notification' 5 times → ■ Stop",
+              "In the flamegraph: UserProfile is highlighted on every single commit",
+              "Click UserProfile bar → right panel shows: 'Context changed' as the reason",
+              "The 5ms self-time on UserProfile is wasted work",
+            ],
+            lookFor: {
+              bad: "UserProfile re-renders on every notification add. Reason: 'Context changed'.",
+              good: "UserProfile is gray (skipped) on notification commits. It only renders once (initial).",
+            },
+          },
+          {
+            tool: "chrome-performance",
+            steps: [
+              "Performance → 4× CPU → ● Record → add 10 notifications → ■ Stop",
+              "Each click creates a scripting block including UserProfile's 5ms",
+              "Multiply across a real app with 50 consumers — cost scales linearly",
+            ],
+            lookFor: {
+              bad: "Each notification adds ~5ms of wasted scripting (UserProfile re-rendering).",
+              good: "Each notification is ~1ms — only NotificationList updates.",
+            },
+          },
+        ]}
+        metrics={
+          <div className="flex flex-wrap gap-6 text-sm">
+            <div className="flex flex-col gap-0.5">
+              <p className="text-xs text-gray-500">Notifications added</p>
+              <p className="text-2xl font-mono font-bold text-white">{notifications.length}</p>
+            </div>
+            <div className="flex flex-col gap-0.5">
+              <p className="text-xs text-gray-500">UserProfile wasted renders</p>
+              <p className="text-2xl font-mono font-bold text-red-400">{notifications.length}</p>
+            </div>
+            <div className="flex flex-col gap-0.5">
+              <p className="text-xs text-gray-500">Wasted ms (est.)</p>
+              <p className="text-2xl font-mono font-bold text-red-400">{notifications.length * 5}</p>
+            </div>
           </div>
-          <p className="text-sm text-gray-400">
-            One monolithic context. Every consumer re-renders on any update —
-            even consumers that don't use the changed slice.
-          </p>
-        </header>
-
-        <UserProfile />
-        <AddNotificationButton />
-        <NotificationList />
-
-        <Link href="/scenarios/context-thrash/good" className="text-sm text-green-400 hover:underline">
-          → See the split-context version
-        </Link>
-      </main>
+        }
+      >
+        <div className="flex flex-col gap-4">
+          <UserProfile />
+          <AddButton />
+          <NotificationList />
+        </div>
+      </ScenarioLayout>
     </AppContext.Provider>
   );
 }

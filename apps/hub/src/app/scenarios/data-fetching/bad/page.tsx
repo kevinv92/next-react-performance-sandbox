@@ -1,103 +1,125 @@
-/**
- * BAD: Waterfall Data Fetching (Server Component)
- *
- * Problem: Each fetch awaits the previous one. Total time =
- *   time(user) + time(posts) + time(comments)
- * instead of max(all three).
- *
- * How to observe:
- *   1. Open DevTools → Network tab
- *   2. Reload this page
- *   3. Filter by Fetch/XHR — you'll see requests fire one after another
- *      (each starts only after the previous finishes).
- *   4. Hover over the waterfall bars to see the sequential gap.
- *
- * Note: This is a React Server Component — it runs on the server.
- * The delay is visible in TTFB (Time to First Byte) and in the
- * Network waterfall for the page HTML request itself.
- */
+import Link from "next/link";
+import { ScenarioLayout } from "@/components/scenario/ScenarioLayout";
 
-// Simulated delay helper (stands in for real DB/API calls)
-async function fakeFetch<T>(data: T, delayMs: number): Promise<T> {
-  await new Promise((r) => setTimeout(r, delayMs));
+async function fakeFetch<T>(data: T, ms: number): Promise<T> {
+  await new Promise((r) => setTimeout(r, ms));
   return data;
 }
 
 async function getUser() {
-  return fakeFetch({ id: 1, name: "Kevin Arnold", role: "Admin" }, 400);
+  return fakeFetch({ name: "Kevin Arnold", role: "Admin" }, 400);
 }
-
 async function getPosts() {
-  return fakeFetch(
-    [
-      { id: 1, title: "Understanding React Fiber" },
-      { id: 2, title: "Next.js 15 Server Components" },
-    ],
-    600
-  );
+  return fakeFetch([
+    { id: 1, title: "Understanding React Fiber" },
+    { id: 2, title: "Next.js 15 Server Components" },
+  ], 600);
 }
-
 async function getComments() {
-  return fakeFetch(
-    [
-      { id: 1, text: "Great post!" },
-      { id: 2, text: "Very helpful, thanks." },
-    ],
-    300
-  );
+  return fakeFetch([
+    { id: 1, text: "Great post!" },
+    { id: 2, text: "Very helpful." },
+  ], 300);
 }
-
-import Link from "next/link";
 
 export default async function DataFetchingBad() {
-  const before = Date.now();
+  const t0 = Date.now();
 
-  // Sequential awaits — each blocks the next
-  const user = await getUser();      // 400ms
-  const posts = await getPosts();    // +600ms
+  // Sequential: each await blocks the next
+  const user = await getUser();     // 400ms
+  const posts = await getPosts();   // +600ms
   const comments = await getComments(); // +300ms
 
-  const totalMs = Date.now() - before; // ~1300ms
+  const totalMs = Date.now() - t0;  // ~1300ms
 
   return (
-    <main className="max-w-2xl mx-auto px-6 py-12 flex flex-col gap-8">
-      <header className="flex flex-col gap-2">
-        <div className="flex items-center gap-3">
-          <span className="text-xs font-mono px-2 py-1 rounded bg-red-950 text-red-400 border border-red-800">
-            BAD
-          </span>
-          <h1 className="text-2xl font-bold text-white">Data Fetching — Waterfall</h1>
+    <ScenarioLayout
+      title="Data Fetching Waterfalls"
+      variant="bad"
+      slug="data-fetching"
+      why={{
+        headline:
+          "Three sequential awaits: each fetch starts only after the previous finishes. Total TTFB = sum of all delays.",
+        points: [
+          "await getUser() blocks for 400ms before getPosts() even starts",
+          "await getPosts() blocks for 600ms before getComments() even starts",
+          "Total: 400 + 600 + 300 = 1300ms. User waits for the slowest chain, not the slowest request",
+          "In a real app with 10 independent queries, this stacks to seconds of server delay",
+        ],
+        note: "Reload and watch TTFB in the Network tab. The page HTML takes ~1300ms to arrive.",
+      }}
+      guides={[
+        {
+          tool: "chrome-network",
+          steps: [
+            "DevTools → Network → disable cache → reload this page",
+            "Click the document request at the top of the waterfall",
+            "Timing tab → look at 'Waiting (TTFB)' — it will be ~1300ms",
+            "Compare with the good version: TTFB drops to ~600ms",
+          ],
+          lookFor: {
+            bad: "TTFB ~1300ms. The page HTML takes over a second to arrive from the server.",
+            good: "TTFB ~600ms. The server returns HTML twice as fast.",
+          },
+        },
+        {
+          tool: "node-inspector",
+          steps: [
+            "Start the server: NODE_OPTIONS='--inspect' pnpm --filter @perf-sandbox/hub dev",
+            "Open chrome://inspect → click 'inspect' on the Node process",
+            "Profiler tab → ● Start → reload this page → ■ Stop",
+            "In the CPU profile, look for three sequential setTimeout chains",
+            "Each one starts only after the previous resolves",
+          ],
+          lookFor: {
+            bad: "Three sequential promise chains in the CPU profile — each starts after the previous timer fires.",
+            good: "All three timers start simultaneously. Profile shows them overlapping.",
+          },
+        },
+      ]}
+      metrics={
+        <div className="flex flex-wrap gap-6 text-sm">
+          <div className="flex flex-col gap-0.5">
+            <p className="text-xs text-gray-500">Server total time</p>
+            <p className="text-2xl font-mono font-bold text-red-400">{totalMs}ms</p>
+          </div>
+          <div className="flex flex-col gap-0.5">
+            <p className="text-xs text-gray-500">Optimal (parallel) would be</p>
+            <p className="text-2xl font-mono font-bold text-gray-500">~600ms</p>
+          </div>
+          <div className="flex flex-col gap-0.5">
+            <p className="text-xs text-gray-500">Wasted time</p>
+            <p className="text-2xl font-mono font-bold text-red-400">~{totalMs - 600}ms</p>
+          </div>
         </div>
-        <p className="text-sm text-gray-400">
-          Three sequential fetches. Total wait ={" "}
-          <strong className="text-red-400">{totalMs}ms</strong> (sum of all
-          delays). Reload to re-measure.
+      }
+    >
+      <div className="flex flex-col gap-4">
+        <p className="text-xs text-gray-500">
+          All data below was fetched sequentially on the server before this HTML was sent.
+          Reload to re-time.
         </p>
-      </header>
 
-      <div className="rounded-xl border border-gray-700 bg-gray-800 p-4">
-        <p className="text-sm text-gray-400">User</p>
-        <p className="text-white font-semibold">{user.name}</p>
-        <p className="text-xs text-gray-500">{user.role}</p>
+        <div className="rounded-lg border border-gray-700 bg-gray-800 p-4">
+          <p className="text-xs text-gray-500 mb-1">User (400ms)</p>
+          <p className="font-semibold text-white">{user.name}</p>
+          <p className="text-sm text-gray-400">{user.role}</p>
+        </div>
+
+        <div className="rounded-lg border border-gray-700 bg-gray-800 p-4 flex flex-col gap-2">
+          <p className="text-xs text-gray-500 mb-1">Posts (600ms — started after user)</p>
+          {posts.map((p) => <p key={p.id} className="text-sm text-white">{p.title}</p>)}
+        </div>
+
+        <div className="rounded-lg border border-gray-700 bg-gray-800 p-4 flex flex-col gap-2">
+          <p className="text-xs text-gray-500 mb-1">Comments (300ms — started after posts)</p>
+          {comments.map((c) => <p key={c.id} className="text-sm text-white">{c.text}</p>)}
+        </div>
+
+        <Link href="/scenarios/data-fetching/good" className="text-sm text-green-400 hover:underline">
+          → See the parallel version
+        </Link>
       </div>
-
-      <div className="rounded-xl border border-gray-700 bg-gray-800 p-4 flex flex-col gap-2">
-        <p className="text-sm text-gray-400">Posts</p>
-        {posts.map((p) => (
-          <p key={p.id} className="text-white text-sm">{p.title}</p>
-        ))}
-      </div>
-
-      <div className="rounded-xl border border-gray-700 bg-gray-800 p-4 flex flex-col gap-2">
-        <p className="text-sm text-gray-400">Comments</p>
-        {comments.map((c) => (
-          <p key={c.id} className="text-white text-sm">{c.text}</p>
-        ))}
-      </div>
-
-      <Link href="/scenarios/data-fetching/good" className="text-sm text-green-400 hover:underline">
-        → See the parallel version
-      </Link>
-    </main>
+    </ScenarioLayout>
   );
 }

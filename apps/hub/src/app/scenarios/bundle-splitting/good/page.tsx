@@ -1,36 +1,25 @@
 "use client";
 
 /**
- * GOOD: Dynamic Import / Code Splitting
- *
- * Fix: next/dynamic (wraps React.lazy + Suspense) defers loading HeavyChart
- * until the user actually requests it. The component's code is in a separate
- * JS chunk that is only fetched on demand.
- *
- * How to verify:
- *   1. Chrome DevTools → Network tab → reload with cache disabled
- *   2. Notice the initial bundle is smaller — no chart code yet.
- *   3. Click "Load chart" and watch a new chunk request appear in Network.
- *   4. Coverage tab: 0% unused chart code on initial load.
- *   5. Lighthouse TTI should be lower than the bad version.
- *
- * next/dynamic options:
- *   - loading: () => <Skeleton /> — shown while the chunk downloads
- *   - ssr: false — skip server-render (good for browser-only libs like D3)
+ * GOOD: Dynamic import via next/dynamic.
+ * HeavyChart's chunk is only fetched when the user clicks "Load chart".
+ * The initial bundle does not contain chart code at all.
  */
 
-import dynamic from "next/dynamic";
 import { useState } from "react";
-import Link from "next/link";
+import dynamic from "next/dynamic";
+import { ScenarioLayout } from "@/components/scenario/ScenarioLayout";
 
-// The chunk for HeavyChart is NOT included in the initial bundle
+// next/dynamic = React.lazy + Suspense, with SSR control
 const HeavyChart = dynamic(
-  () => import("@/components/HeavyChart"),
+  () => import("@/components/HeavyChart").then((m) => ({ default: m.default })),
   {
     loading: () => (
-      <div className="rounded-xl border border-gray-700 bg-gray-800 p-6 animate-pulse h-48" />
+      <div className="rounded-xl border border-gray-700 bg-gray-800 animate-pulse h-40 flex items-center justify-center">
+        <span className="text-xs text-gray-600">Loading chart chunk…</span>
+      </div>
     ),
-    ssr: false,
+    ssr: false, // chart is browser-only
   }
 );
 
@@ -40,33 +29,79 @@ export default function BundleSplittingGood() {
   const [show, setShow] = useState(false);
 
   return (
-    <main className="max-w-2xl mx-auto px-6 py-12 flex flex-col gap-8">
-      <header className="flex flex-col gap-2">
-        <div className="flex items-center gap-3">
-          <span className="text-xs font-mono px-2 py-1 rounded bg-green-950 text-green-400 border border-green-800">
-            GOOD
-          </span>
-          <h1 className="text-2xl font-bold text-white">Bundle Splitting — Dynamic Import</h1>
+    <ScenarioLayout
+      title="Bundle Splitting"
+      variant="good"
+      slug="bundle-splitting"
+      why={{
+        headline:
+          "next/dynamic defers the chart chunk until the user requests it. Initial bundle is smaller and parses faster.",
+        points: [
+          "dynamic() creates a split point — webpack emits chart code as a separate .js chunk",
+          "The chunk is only downloaded when show becomes true (lazy evaluation)",
+          "loading: () => <Skeleton> gives instant visual feedback while the chunk downloads",
+          "ssr: false skips server rendering for browser-only libraries (e.g., canvas-based charts)",
+        ],
+        note: "Watch the Network tab when you click the button — a new chunk request fires, then the chart renders.",
+      }}
+      guides={[
+        {
+          tool: "chrome-coverage",
+          steps: [
+            "DevTools → ⋮ More tools → Coverage → Reload",
+            "Note that chart code is NOT present in the initial JS files",
+            "Click 'Load chart' — a new file appears in Coverage (the lazy chunk)",
+            "That file will show 100% usage immediately after it loads",
+          ],
+          lookFor: {
+            bad: "Chart code red/unused in initial bundle.",
+            good: "No chart code in initial load. New chunk appears only after button click with 100% usage.",
+          },
+        },
+        {
+          tool: "chrome-network",
+          steps: [
+            "Network → disable cache → reload",
+            "Note the smaller initial JS chunk size vs the bad version",
+            "Click 'Load chart' — watch a new chunk request appear in Network",
+            "The request fires, downloads, and the chart renders",
+          ],
+          lookFor: {
+            bad: "Large initial chunk, no new request on button click.",
+            good: "Smaller initial chunk. New chunk request fires on button click.",
+          },
+        },
+      ]}
+      metrics={
+        <div className="flex flex-wrap gap-6 text-sm">
+          <div className="flex flex-col gap-0.5">
+            <p className="text-xs text-gray-500">Chart code in initial bundle</p>
+            <p className="text-2xl font-mono font-bold text-green-400">No</p>
+          </div>
+          <div className="flex flex-col gap-0.5">
+            <p className="text-xs text-gray-500">Parse cost on load</p>
+            <p className="text-2xl font-mono font-bold text-green-400">~0ms</p>
+          </div>
+          <div className="flex flex-col gap-0.5">
+            <p className="text-xs text-gray-500">Chart visible</p>
+            <p className="text-2xl font-mono font-bold text-white">{show ? "Yes" : "No"}</p>
+          </div>
         </div>
+      }
+    >
+      <div className="flex flex-col gap-5">
         <p className="text-sm text-gray-400">
-          HeavyChart loads on demand via{" "}
-          <code className="text-green-400">next/dynamic</code>. Watch the
-          Network tab to see the separate chunk appear when you click the button.
+          Chart code lives in a separate chunk. Click below — watch the Network tab for the
+          on-demand request, then the loading skeleton, then the chart.
         </p>
-      </header>
-
-      <button
-        onClick={() => setShow(true)}
-        className="self-start rounded-lg bg-green-700 hover:bg-green-600 text-white px-4 py-2 text-sm font-medium transition-colors"
-      >
-        Load chart
-      </button>
-
-      {show && <HeavyChart data={chartData} />}
-
-      <Link href="/scenarios/bundle-splitting/bad" className="text-sm text-red-400 hover:underline">
-        ← See the statically imported version
-      </Link>
-    </main>
+        <button
+          onClick={() => setShow(true)}
+          className="self-start rounded-md bg-green-700 hover:bg-green-600 text-white px-4 py-2 text-sm font-medium transition-colors"
+        >
+          Load chart (fetches chunk on demand)
+        </button>
+        {show && <HeavyChart data={chartData} />}
+      </div>
+    </ScenarioLayout>
   );
 }

@@ -1,85 +1,140 @@
 "use client";
 
-/**
- * GOOD: Memoized Expensive Computation
- *
- * Fix: useMemo(() => slowFibonacci(n), [n])
- *   - The result is cached between renders.
- *   - React only re-runs the function when `n` changes.
- *   - Toggling the theme no longer triggers the computation at all.
- *
- * How to verify:
- *   1. Chrome DevTools → Performance → Record
- *   2. Toggle the theme switch rapidly 5–10 times
- *   3. Stop recording — the flame chart should show only tiny scripting blocks
- *      because fibonacci is not running.
- *   4. Change `n` with the slider — now fibonacci runs once, result is cached.
- *
- * Rule of thumb: useMemo for computations > ~1ms that depend on stable inputs.
- */
-
 import { useMemo, useState } from "react";
-import Link from "next/link";
+import { ScenarioLayout } from "@/components/scenario/ScenarioLayout";
+import { RenderTracker } from "@/components/scenario/RenderTracker";
 
-function slowFibonacci(n: number): number {
+function slowFib(n: number): number {
   if (n <= 1) return n;
-  return slowFibonacci(n - 1) + slowFibonacci(n - 2);
+  return slowFib(n - 1) + slowFib(n - 2);
 }
 
 export default function ExpensiveComputeGood() {
-  const [n, setN] = useState(38);
+  const [n, setN] = useState(36);
   const [dark, setDark] = useState(true);
 
-  // Only recomputes when `n` changes — theme toggles skip this entirely
-  const result = useMemo(() => slowFibonacci(n), [n]);
+  // Cached: only recomputes when n changes. Theme toggles skip it entirely.
+  const t0 = performance.now();
+  const result = useMemo(() => slowFib(n), [n]);
+  const computeMs = Math.round(performance.now() - t0); // near-zero on cache hits
 
   return (
-    <main
-      className={`max-w-2xl mx-auto px-6 py-12 flex flex-col gap-8 ${
-        dark ? "text-white" : "text-gray-900"
-      }`}
-    >
-      <header className="flex flex-col gap-2">
-        <div className="flex items-center gap-3">
-          <span className="text-xs font-mono px-2 py-1 rounded bg-green-950 text-green-400 border border-green-800">
-            GOOD
-          </span>
-          <h1 className="text-2xl font-bold">Expensive Computations — Fixed</h1>
+    <ScenarioLayout
+      title="Expensive Computations"
+      variant="good"
+      slug="expensive-compute"
+      why={{
+        headline:
+          "useMemo caches the result. slowFib only runs when n changes. Theme toggles cost <1ms.",
+        points: [
+          "useMemo(() => slowFib(n), [n]) — result is memoized between renders",
+          "Theme toggle only changes `dark`, not n — the cached value is returned immediately",
+          "On a cache hit, computeMs ≈ 0ms regardless of how expensive the function is",
+          "The dependency array [n] is the only thing that can invalidate the cache",
+        ],
+        note: "Toggle the theme — the UI responds instantly. Slide n — now the computation runs and you feel the cost once.",
+      }}
+      guides={[
+        {
+          tool: "chrome-performance",
+          steps: [
+            "DevTools → Performance → 4× CPU throttle → ● Record",
+            "Click 'Toggle theme' 5 times, then drag n slider once → ■ Stop",
+            "Theme toggles: tiny yellow scripting blocks (<1ms)",
+            "n slider change: one larger block (the actual computation)",
+            "Long Tasks: should be zero or one (only on the slider drag)",
+          ],
+          lookFor: {
+            bad: "Every theme toggle is a 100–500ms long task.",
+            good: "Theme toggles are invisible in the timeline. Only slider drags create a scripting block.",
+          },
+        },
+        {
+          tool: "react-profiler",
+          steps: [
+            "⚛ Profiler → ● Record → toggle theme 5× → drag n once → ■ Stop",
+            "Theme toggle commits: commit bars are short (fast render)",
+            "n-change commit: tall bar (computation ran)",
+          ],
+          lookFor: {
+            bad: "All commits are tall — theme toggles trigger expensive compute.",
+            good: "Theme toggle commits are near-zero height. n change is tall but expected.",
+          },
+        },
+      ]}
+      metrics={
+        <div className="flex flex-wrap gap-6 text-sm">
+          <Metric label="n" value={n} />
+          <Metric label="fib(n)" value={result} />
+          <Metric
+            label="Compute time"
+            unit="ms"
+            value={computeMs}
+            success={computeMs < 2}
+          />
+          <Metric label="Triggered by" value={dark ? "dark" : "light"} isString />
         </div>
-        <p className="text-sm opacity-70">
-          Theme toggles are instant — the memoized result is reused.
-          Only sliding <code className="text-green-400">n</code> triggers a new computation.
-        </p>
-      </header>
+      }
+    >
+      <div className={`flex flex-col gap-5 ${dark ? "text-white" : "text-gray-900"}`}>
+        <div className="flex items-center gap-3">
+          <RenderTracker label="page renders" />
+          <span className="text-xs text-gray-500">
+            (page re-renders on theme toggle, but compute is cached)
+          </span>
+        </div>
 
-      <div className="flex flex-col gap-4 rounded-xl border border-gray-700 bg-gray-800 p-6">
-        <label className="flex flex-col gap-1">
-          <span className="text-sm text-gray-300">n = {n}</span>
+        <label className="flex flex-col gap-2">
+          <span className="text-sm text-gray-400">n = {n} (drag to change)</span>
           <input
             type="range"
-            min={30}
-            max={42}
+            min={28}
+            max={40}
             value={n}
             onChange={(e) => setN(Number(e.target.value))}
-            className="w-full"
+            className="w-full max-w-sm"
           />
         </label>
 
-        <p className="text-lg font-mono text-green-300">
-          fibonacci({n}) = {result}
-        </p>
+        <div className="rounded-lg border border-gray-700 bg-gray-800 px-4 py-3 font-mono text-sm">
+          <span className="text-gray-400">fibonacci({n}) = </span>
+          <span className="text-green-300 font-bold">{result}</span>
+          <span className="text-green-400 ml-4">
+            ({computeMs}ms {computeMs < 2 ? "— cached ✓" : "— computed"})
+          </span>
+        </div>
+
+        <button
+          onClick={() => setDark((d) => !d)}
+          className="self-start rounded-md bg-green-700 hover:bg-green-600 text-white px-4 py-1.5 text-sm font-medium transition-colors"
+        >
+          Toggle theme — instant, no recompute
+        </button>
       </div>
+    </ScenarioLayout>
+  );
+}
 
-      <button
-        onClick={() => setDark((d) => !d)}
-        className="self-start rounded-lg bg-green-700 hover:bg-green-600 text-white px-4 py-2 text-sm font-medium transition-colors"
-      >
-        Toggle theme (no recompute — cached result used)
-      </button>
-
-      <Link href="/scenarios/expensive-compute/bad" className="text-sm text-red-400 hover:underline">
-        ← See the bad version
-      </Link>
-    </main>
+function Metric({
+  label,
+  value,
+  unit,
+  success,
+  isString,
+}: {
+  label: string;
+  value: number | string;
+  unit?: string;
+  success?: boolean;
+  isString?: boolean;
+}) {
+  return (
+    <div className="flex flex-col gap-0.5">
+      <p className="text-xs text-gray-500">{label}</p>
+      <p className={`text-xl font-mono font-bold ${success ? "text-green-400" : "text-white"}`}>
+        {isString ? value : typeof value === "number" ? value.toLocaleString() : value}
+        {unit && <span className="text-sm text-gray-500 ml-1">{unit}</span>}
+      </p>
+    </div>
   );
 }

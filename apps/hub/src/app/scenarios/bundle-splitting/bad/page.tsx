@@ -1,49 +1,15 @@
 "use client";
 
 /**
- * BAD: No Code Splitting
- *
- * Problem: HeavyChart is imported at the top of the module. Even though it
- * is only shown after the user clicks "Load chart", its code is bundled into
- * the initial JS payload and parsed at startup.
- *
- * How to observe:
- *   1. Chrome DevTools → Network tab → reload with cache disabled (Ctrl+Shift+R)
- *   2. Look at the JS bundle sizes — the chart library is included even before
- *      the user has asked for it.
- *   3. DevTools → Coverage tab → reload → see the % of JS that is unused on
- *      initial load.
- *   4. Lighthouse → TTI (Time to Interactive) will be higher than the good version.
- *
- * In production apps this pattern is multiplied across dozens of routes,
- * resulting in megabytes of JS parsed before the page is interactive.
+ * BAD: Static import — HeavyChart is in the initial JS bundle.
+ * Its code is downloaded, parsed, and executed before the user even
+ * clicks the button.
  */
 
 import { useState } from "react";
-import Link from "next/link";
-
-// Simulate a heavy 3rd-party charting component
-// In a real app this could be recharts, chart.js, D3, etc. (100–500kB)
-function HeavyChart({ data }: { data: number[] }) {
-  // Simulate startup cost of a heavy library
-  const start = performance.now();
-  while (performance.now() - start < 50) {}
-
-  return (
-    <div className="rounded-xl border border-gray-700 bg-gray-800 p-6">
-      <p className="text-sm text-gray-400 mb-4">Chart (simulated heavy component)</p>
-      <div className="flex items-end gap-1 h-32">
-        {data.map((v, i) => (
-          <div
-            key={i}
-            style={{ height: `${(v / Math.max(...data)) * 100}%` }}
-            className="flex-1 bg-red-500 rounded-t"
-          />
-        ))}
-      </div>
-    </div>
-  );
-}
+import { ScenarioLayout } from "@/components/scenario/ScenarioLayout";
+// Static import: always included in this page's chunk
+import HeavyChartStatic from "@/components/HeavyChartStatic";
 
 const chartData = Array.from({ length: 20 }, () => Math.floor(Math.random() * 100) + 10);
 
@@ -51,32 +17,80 @@ export default function BundleSplittingBad() {
   const [show, setShow] = useState(false);
 
   return (
-    <main className="max-w-2xl mx-auto px-6 py-12 flex flex-col gap-8">
-      <header className="flex flex-col gap-2">
-        <div className="flex items-center gap-3">
-          <span className="text-xs font-mono px-2 py-1 rounded bg-red-950 text-red-400 border border-red-800">
-            BAD
-          </span>
-          <h1 className="text-2xl font-bold text-white">Bundle Splitting — No Code Split</h1>
+    <ScenarioLayout
+      title="Bundle Splitting"
+      variant="bad"
+      slug="bundle-splitting"
+      why={{
+        headline:
+          "HeavyChart is statically imported — its code lands in the initial bundle even before the user asks for it.",
+        points: [
+          "Static import = always included, always parsed, always executed at startup",
+          "In a real app, charting libraries (recharts, chart.js) add 100–500kB to every page",
+          "Users on slow connections pay the download cost for code they may never see",
+          "Time to Interactive (TTI) is delayed by parse + execution of unused code",
+        ],
+        note: "Open DevTools → Coverage tab → reload. The chart code shows as red (unused) on initial load.",
+      }}
+      guides={[
+        {
+          tool: "chrome-coverage",
+          steps: [
+            "DevTools → ⋮ More tools → Coverage",
+            "Click the ● Reload button in the Coverage panel",
+            "After the page loads, find the JS chunk for this page",
+            "Look at the red (unused) percentage — chart code is loaded but unused",
+            "Now click 'Load chart' — the % used increases as chart code executes",
+          ],
+          lookFor: {
+            bad: "Chart code is in the initial bundle. High unused % before clicking the button.",
+            good: "Chart code is in a separate chunk. Initial bundle shows 0% chart code. A new network request appears when you click the button.",
+          },
+        },
+        {
+          tool: "chrome-network",
+          steps: [
+            "DevTools → Network → disable cache → reload",
+            "Filter by JS. Look at the chunks downloaded on initial load",
+            "The page chunk is larger (includes chart code)",
+            "No additional request when clicking 'Load chart' — it was already loaded",
+          ],
+          lookFor: {
+            bad: "Larger initial JS chunk. No new network request on button click.",
+            good: "Smaller initial chunk. A new chunk request fires the moment you click 'Load chart'.",
+          },
+        },
+      ]}
+      metrics={
+        <div className="flex flex-wrap gap-6 text-sm">
+          <div className="flex flex-col gap-0.5">
+            <p className="text-xs text-gray-500">Chart code in initial bundle</p>
+            <p className="text-2xl font-mono font-bold text-red-400">Yes</p>
+          </div>
+          <div className="flex flex-col gap-0.5">
+            <p className="text-xs text-gray-500">Est. wasted parse cost</p>
+            <p className="text-2xl font-mono font-bold text-red-400">~50ms</p>
+          </div>
+          <div className="flex flex-col gap-0.5">
+            <p className="text-xs text-gray-500">Chart visible</p>
+            <p className="text-2xl font-mono font-bold text-white">{show ? "Yes" : "No"}</p>
+          </div>
         </div>
+      }
+    >
+      <div className="flex flex-col gap-5">
         <p className="text-sm text-gray-400">
-          HeavyChart is statically imported — its code is in the initial bundle
-          even before the user clicks the button.
+          HeavyChart is already in memory even though it&apos;s not shown yet. Click the button —
+          no network request will fire (already loaded).
         </p>
-      </header>
-
-      <button
-        onClick={() => setShow(true)}
-        className="self-start rounded-lg bg-red-700 hover:bg-red-600 text-white px-4 py-2 text-sm font-medium transition-colors"
-      >
-        Load chart
-      </button>
-
-      {show && <HeavyChart data={chartData} />}
-
-      <Link href="/scenarios/bundle-splitting/good" className="text-sm text-green-400 hover:underline">
-        → See the dynamically imported version
-      </Link>
-    </main>
+        <button
+          onClick={() => setShow(true)}
+          className="self-start rounded-md bg-red-700 hover:bg-red-600 text-white px-4 py-2 text-sm font-medium transition-colors"
+        >
+          Load chart (already in bundle)
+        </button>
+        {show && <HeavyChartStatic data={chartData} color="red" />}
+      </div>
+    </ScenarioLayout>
   );
 }

@@ -1,46 +1,20 @@
 "use client";
 
-/**
- * GOOD: Preventing Unnecessary Re-renders
- *
- * Fixes applied vs the bad version:
- *   1. React.memo wraps StaticCard — React skips re-rendering it when props
- *      haven't changed (shallow equality check).
- *   2. useCallback stabilises the handleIncrement reference so ActionButton
- *      (also memo'd) doesn't re-render when the parent does.
- *
- * How to verify the fix:
- *   1. Open React DevTools → Profiler → Start profiling
- *   2. Click "Increment counter" several times
- *   3. Stop profiling
- *   4. In the flame graph only the Counter display and ActionButton (first
- *      click) re-render. StaticCard rows are grayed out = skipped.
- *
- * When NOT to use memo/useCallback:
- *   - Components that almost always receive new props (memoizing costs more)
- *   - Simple leaf nodes where re-render cost < memo overhead
- *   Profile first, optimise second.
- */
-
 import { memo, useCallback, useState } from "react";
-import Link from "next/link";
+import { ScenarioLayout } from "@/components/scenario/ScenarioLayout";
+import { RenderTracker } from "@/components/scenario/RenderTracker";
 
-const StaticCard = memo(function StaticCard({
-  title,
-  body,
-}: {
-  title: string;
-  body: string;
-}) {
+// ─── Memoized child components ────────────────────────────────────────────────
+
+const StaticCard = memo(function StaticCard({ title }: { title: string }) {
   const start = performance.now();
-  while (performance.now() - start < 2) {
-    // Same busy work — but now only runs when props actually change
-  }
+  while (performance.now() - start < 3) {}
 
   return (
-    <div className="rounded-lg border border-gray-700 bg-gray-800 p-4">
-      <h3 className="font-semibold text-white">{title}</h3>
-      <p className="text-sm text-gray-400 mt-1">{body}</p>
+    <div className="flex items-center justify-between rounded-lg border border-gray-700 bg-gray-800 px-4 py-3">
+      <span className="text-sm text-gray-300">{title}</span>
+      {/* Should stay at 1 — memo prevents re-renders when props are equal */}
+      <RenderTracker label="renders" />
     </div>
   );
 });
@@ -51,55 +25,113 @@ const ActionButton = memo(function ActionButton({
   onClick: () => void;
 }) {
   return (
-    <button
-      onClick={onClick}
-      className="rounded-lg bg-green-700 hover:bg-green-600 text-white px-4 py-2 text-sm font-medium transition-colors"
-    >
-      Increment counter
-    </button>
+    <div className="flex items-center justify-between rounded-lg border border-gray-700 bg-gray-800 px-4 py-3">
+      <button
+        onClick={onClick}
+        className="rounded-md bg-green-700 hover:bg-green-600 text-white px-4 py-1.5 text-sm font-medium transition-colors"
+      >
+        Increment counter
+      </button>
+      <RenderTracker label="renders" />
+    </div>
   );
 });
+
+// ─── Page ────────────────────────────────────────────────────────────────────
 
 export default function ReRendersGood() {
   const [count, setCount] = useState(0);
 
-  // Stable reference — ActionButton and StaticCard won't re-render due to this
+  // Stable reference — ActionButton won't re-render because of this prop
   const handleIncrement = useCallback(() => setCount((c) => c + 1), []);
 
   return (
-    <main className="max-w-2xl mx-auto px-6 py-12 flex flex-col gap-8">
-      <header className="flex flex-col gap-2">
-        <div className="flex items-center gap-3">
-          <span className="text-xs font-mono px-2 py-1 rounded bg-green-950 text-green-400 border border-green-800">
-            GOOD
-          </span>
-          <h1 className="text-2xl font-bold text-white">Unnecessary Re-renders — Fixed</h1>
+    <ScenarioLayout
+      title="Unnecessary Re-renders"
+      variant="good"
+      slug="rerenders"
+      why={{
+        headline:
+          "React.memo + useCallback prevent child re-renders. Only the counter value updates.",
+        points: [
+          "React.memo wraps StaticCard: React does a shallow prop comparison before rendering",
+          "React.memo wraps ActionButton: onClick is stabilized so the comparison passes",
+          "useCallback gives handleIncrement a stable reference across parent renders",
+          "Clicking now costs ~1ms instead of ~20ms — no wasted component work",
+        ],
+        note: "Watch the StaticCard render badges stay at 1 no matter how many times you click.",
+      }}
+      guides={[
+        {
+          tool: "react-profiler",
+          steps: [
+            "Open DevTools → ⚛ Profiler tab → ● Record",
+            "Click 'Increment counter' 5 times → ■ Stop",
+            "In the flamegraph, StaticCard bars should be gray on every commit after the first",
+            "Click any gray StaticCard → right panel shows: 'Did not render'",
+            "ActionButton also stays gray after the initial render",
+          ],
+          lookFor: {
+            bad: "All 6 StaticCard bars are colored on every commit.",
+            good: "StaticCard bars are gray (skipped). Only the counter text node re-renders.",
+          },
+        },
+        {
+          tool: "chrome-performance",
+          steps: [
+            "DevTools → Performance → 4× CPU throttle → ● Record",
+            "Click 10 times → ■ Stop",
+            "Main thread scripting blocks should be <2ms per click",
+          ],
+          lookFor: {
+            bad: "~20ms scripting blocks per click.",
+            good: "~1ms blocks — close to minimum React overhead.",
+          },
+        },
+      ]}
+      metrics={
+        <div className="flex flex-wrap gap-6 text-sm">
+          <Metric label="Counter" value={count} />
+          <Metric label="Card renders (each)" value={1} note="(stays at 1)" success />
+          <Metric label="Wasted renders" value={0} success />
         </div>
-        <p className="text-gray-400 text-sm">
-          <code className="text-green-400">React.memo</code> +{" "}
-          <code className="text-green-400">useCallback</code> ensure only the
-          counter display updates. Profile to confirm cards are skipped.
-        </p>
-      </header>
-
-      <div className="flex items-center gap-4">
+      }
+    >
+      <div className="flex flex-col gap-3">
         <ActionButton onClick={handleIncrement} />
-        <span className="text-2xl font-mono text-white">{count}</span>
-      </div>
-
-      <div className="grid gap-3">
+        <p className="text-3xl font-mono text-white text-center py-2">{count}</p>
         {Array.from({ length: 6 }, (_, i) => (
-          <StaticCard
-            key={i}
-            title={`Static Card ${i + 1}`}
-            body="This card is memoized — it only re-renders if its props change."
-          />
+          <StaticCard key={i} title={`Static Card ${i + 1}`} />
         ))}
       </div>
+    </ScenarioLayout>
+  );
+}
 
-      <Link href="/scenarios/rerenders/bad" className="text-sm text-red-400 hover:underline">
-        ← See the bad version
-      </Link>
-    </main>
+function Metric({
+  label,
+  value,
+  note,
+  danger,
+  success,
+}: {
+  label: string;
+  value: number;
+  note?: string;
+  danger?: boolean;
+  success?: boolean;
+}) {
+  return (
+    <div className="flex flex-col gap-0.5">
+      <p className="text-xs text-gray-500">{label}</p>
+      <p
+        className={`text-2xl font-mono font-bold ${
+          danger ? "text-red-400" : success ? "text-green-400" : "text-white"
+        }`}
+      >
+        {value}
+      </p>
+      {note && <p className="text-xs text-gray-600">{note}</p>}
+    </div>
   );
 }

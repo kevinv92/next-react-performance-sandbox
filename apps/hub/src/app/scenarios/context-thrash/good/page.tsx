@@ -1,29 +1,10 @@
 "use client";
 
-/**
- * GOOD: Split Contexts
- *
- * Fix: Separate UserContext and NotificationsContext.
- *   - UserProfile subscribes only to UserContext — notification updates
- *     never touch it.
- *   - Each context re-renders only its own consumers.
- *
- * How to verify:
- *   1. React DevTools → Profiler → Start profiling
- *   2. Click "Add notification" several times
- *   3. Stop — UserProfile is grayed out (skipped) in every commit.
- *      Only NotificationList and AddNotificationButton re-render.
- *
- * Alternative patterns for more granular subscriptions:
- *   - Zustand / Jotai / Redux Toolkit with selectors
- *   - useSyncExternalStore with equality checks
- *   - Context + useContextSelector (use-context-selector library)
- */
-
 import { createContext, useContext, useState } from "react";
-import Link from "next/link";
+import { ScenarioLayout } from "@/components/scenario/ScenarioLayout";
+import { RenderTracker } from "@/components/scenario/RenderTracker";
 
-// ----- Split contexts -----
+// ── Split contexts — each owns its own slice ──────────────────────────────────
 type User = { name: string; email: string };
 const UserContext = createContext<User | null>(null);
 function useUser() {
@@ -43,18 +24,20 @@ function useNotifications() {
   return ctx;
 }
 
-// Only subscribes to UserContext — completely isolated from notifications
+// Only subscribed to UserContext — isolated from notification updates
 function UserProfile() {
   const user = useUser();
-
   const start = performance.now();
-  while (performance.now() - start < 3) {}
-
+  while (performance.now() - start < 5) {}
   return (
-    <div className="rounded-lg border border-gray-700 bg-gray-800 p-4">
-      <p className="text-sm text-gray-400 mb-1">Logged in as</p>
-      <p className="font-semibold text-white">{user.name}</p>
-      <p className="text-sm text-gray-400">{user.email}</p>
+    <div className="rounded-lg border border-gray-700 bg-gray-800 p-4 flex items-center justify-between">
+      <div>
+        <p className="text-xs text-gray-500 mb-0.5">Logged in as</p>
+        <p className="font-semibold text-white">{user.name}</p>
+        <p className="text-sm text-gray-400">{user.email}</p>
+      </div>
+      {/* Should stay at 1 — user never changes */}
+      <RenderTracker label="UserProfile" />
     </div>
   );
 }
@@ -63,28 +46,33 @@ function NotificationList() {
   const { notifications } = useNotifications();
   return (
     <div className="rounded-lg border border-gray-700 bg-gray-800 p-4 flex flex-col gap-2">
-      <p className="text-sm text-gray-400">Notifications ({notifications.length})</p>
-      {notifications.map((n, i) => (
-        <p key={i} className="text-sm text-white font-mono">
-          {n}
-        </p>
+      <div className="flex items-center justify-between">
+        <p className="text-xs text-gray-500">Notifications ({notifications.length})</p>
+        <RenderTracker label="NotificationList" />
+      </div>
+      {notifications.slice(-5).map((n, i) => (
+        <p key={i} className="text-sm text-gray-300 font-mono">{n}</p>
       ))}
+      {notifications.length === 0 && (
+        <p className="text-xs text-gray-600 italic">No notifications yet</p>
+      )}
     </div>
   );
 }
 
-function AddNotificationButton() {
+function AddButton() {
   const { addNotification } = useNotifications();
   return (
     <button
       onClick={() => addNotification(`Alert at ${new Date().toLocaleTimeString()}`)}
-      className="self-start rounded-lg bg-green-700 hover:bg-green-600 text-white px-4 py-2 text-sm font-medium transition-colors"
+      className="self-start rounded-md bg-green-700 hover:bg-green-600 text-white px-4 py-1.5 text-sm font-medium transition-colors"
     >
       Add notification
     </button>
   );
 }
 
+// ── Page ──────────────────────────────────────────────────────────────────────
 export default function ContextThrashGood() {
   const [user] = useState({ name: "Kevin Arnold", email: "kevin@example.com" });
   const [notifications, setNotifications] = useState<string[]>([]);
@@ -93,32 +81,74 @@ export default function ContextThrashGood() {
     setNotifications((prev) => [...prev, msg]);
 
   return (
-    // Wrap in separate providers — each manages its own update cycle
+    // Two providers — each only notifies its own consumers
     <UserContext.Provider value={user}>
       <NotificationsContext.Provider value={{ notifications, addNotification }}>
-        <main className="max-w-2xl mx-auto px-6 py-12 flex flex-col gap-8">
-          <header className="flex flex-col gap-2">
-            <div className="flex items-center gap-3">
-              <span className="text-xs font-mono px-2 py-1 rounded bg-green-950 text-green-400 border border-green-800">
-                GOOD
-              </span>
-              <h1 className="text-2xl font-bold text-white">Context Thrashing — Fixed</h1>
+        <ScenarioLayout
+          title="Context Thrashing"
+          variant="good"
+          slug="context-thrash"
+          why={{
+            headline:
+              "Split into UserContext and NotificationsContext. Updating notifications only re-renders NotificationList.",
+            points: [
+              "UserContext holds only user data — it never changes after mount",
+              "NotificationsContext holds notifications + addNotification — updates are isolated",
+              "useContext(UserContext) consumers never see NotificationsContext updates",
+              "UserProfile's render count stays at 1 no matter how many notifications are added",
+            ],
+            note: "Further options: Zustand/Jotai atoms, Redux selectors, or use-context-selector for fine-grained subscriptions.",
+          }}
+          guides={[
+            {
+              tool: "react-profiler",
+              steps: [
+                "⚛ Profiler → ● Record → add 5 notifications → ■ Stop",
+                "In the flamegraph: UserProfile is gray on every notification commit",
+                "Only NotificationList and AddButton are highlighted",
+                "Compare the commit bar heights: much smaller without UserProfile's 5ms",
+              ],
+              lookFor: {
+                bad: "UserProfile highlighted on every commit. 5ms wasted each time.",
+                good: "UserProfile gray on all commits after the first. Zero wasted work.",
+              },
+            },
+            {
+              tool: "react-profiler",
+              steps: [
+                "In Components tab, click UserProfile",
+                "Hooks section shows: only UserContext is listed",
+                "No mention of NotificationsContext — it's not subscribed at all",
+              ],
+              lookFor: {
+                bad: "UserProfile shows AppContext as its hook — subscribed to everything.",
+                good: "UserProfile shows only UserContext — scoped subscription.",
+              },
+            },
+          ]}
+          metrics={
+            <div className="flex flex-wrap gap-6 text-sm">
+              <div className="flex flex-col gap-0.5">
+                <p className="text-xs text-gray-500">Notifications added</p>
+                <p className="text-2xl font-mono font-bold text-white">{notifications.length}</p>
+              </div>
+              <div className="flex flex-col gap-0.5">
+                <p className="text-xs text-gray-500">UserProfile wasted renders</p>
+                <p className="text-2xl font-mono font-bold text-green-400">0</p>
+              </div>
+              <div className="flex flex-col gap-0.5">
+                <p className="text-xs text-gray-500">ms saved (est.)</p>
+                <p className="text-2xl font-mono font-bold text-green-400">{notifications.length * 5}</p>
+              </div>
             </div>
-            <p className="text-sm text-gray-400">
-              Split into <code className="text-green-400">UserContext</code> and{" "}
-              <code className="text-green-400">NotificationsContext</code>.
-              Profile to confirm UserProfile is never re-rendered.
-            </p>
-          </header>
-
-          <UserProfile />
-          <AddNotificationButton />
-          <NotificationList />
-
-          <Link href="/scenarios/context-thrash/bad" className="text-sm text-red-400 hover:underline">
-            ← See the monolithic context version
-          </Link>
-        </main>
+          }
+        >
+          <div className="flex flex-col gap-4">
+            <UserProfile />
+            <AddButton />
+            <NotificationList />
+          </div>
+        </ScenarioLayout>
       </NotificationsContext.Provider>
     </UserContext.Provider>
   );
