@@ -130,6 +130,25 @@ export default function Home() {
         </a>
       </section>
 
+      {/* Browser rendering */}
+      <section className="flex flex-col gap-3">
+        <h2 className="text-xs font-mono text-gray-500 uppercase tracking-wider">
+          Browser Rendering (port 3002)
+        </h2>
+        <a
+          href="http://localhost:3002"
+          className="rounded-xl border border-blue-900/50 bg-blue-950/20 p-4 hover:border-blue-700/60 transition-colors flex items-center justify-between"
+        >
+          <div>
+            <p className="font-semibold text-white">browser-rendering app</p>
+            <p className="text-sm text-gray-400 mt-0.5">
+              Rendering pipeline · Core Web Vitals · LCP preload · CLS skeletons · Heavy CPU / Web Workers
+            </p>
+          </div>
+          <span className="text-blue-400 text-sm shrink-0">→</span>
+        </a>
+      </section>
+
       {/* Profiling tools */}
       <section className="flex flex-col gap-3">
         <h2 className="text-xs font-mono text-gray-500 uppercase tracking-wider">
