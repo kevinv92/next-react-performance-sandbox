@@ -153,6 +153,87 @@ export default function ChromePerformanceGuide() {
             version and the good version and compare the initial JS unused %.
           </div>
         </Section>
+
+        {/* ── Rendering ── */}
+        <Section id="rendering" title="Rendering Tab — Real-time Overlays">
+          <p className="text-sm text-gray-400">
+            Live overlays that highlight paint regions, layout shifts, and frame rate issues
+            without needing to record a profile first.
+          </p>
+
+          <SubSection title="Key toggles">
+            <ul className="flex flex-col gap-2 text-sm text-gray-400">
+              <li><strong className="text-white">Layout Shift Regions</strong> — blue flashes whenever content shifts position. Use for the CLS scenario to see exactly which elements are moving.</li>
+              <li><strong className="text-white">Paint Flashing</strong> — green overlays wherever the browser repaints. Excessive flashing = unnecessary repaint work.</li>
+              <li><strong className="text-white">Layer Borders</strong> — outlines compositor layers. Useful for diagnosing excessive layer promotion from <code className="text-gray-300">will-change</code>.</li>
+              <li><strong className="text-white">Frame Rendering Stats</strong> — live FPS counter overlay. Drops below 60fps = jank.</li>
+              <li><strong className="text-white">Scrolling Performance Issues</strong> — highlights non-passive scroll event listeners that could cause scroll jank.</li>
+            </ul>
+          </SubSection>
+
+          <SubSection title="How to open">
+            <Steps steps={[
+              "DevTools → ⋮ (three dots) → More tools → Rendering.",
+              "The Rendering panel opens at the bottom. No recording needed — toggles take effect live.",
+              "Reload the page to see overlays from the very first paint.",
+            ]} />
+          </SubSection>
+
+          <div className="rounded-lg bg-blue-950/40 border border-blue-900/40 px-3 py-2 text-xs text-blue-300">
+            💡 Enable Layout Shift Regions then visit the CLS bad scenario at localhost:3002.
+            Click Replay to watch the blue flashes appear as content shifts.
+          </div>
+        </Section>
+
+        {/* ── Lighthouse ── */}
+        <Section id="lighthouse" title="Lighthouse — Automated Audit">
+          <p className="text-sm text-gray-400">
+            Lighthouse runs a scripted page load and produces scores (0–100) for Performance,
+            Accessibility, Best Practices, and SEO. The Performance score is derived from
+            TTFB, FCP, LCP, CLS, and TBT (Total Blocking Time, a proxy for INP). Most usefully,
+            it generates specific, actionable audit items: &ldquo;Preload largest contentful paint image&rdquo;,
+            &ldquo;Reduce server response times&rdquo;, &ldquo;Avoid large layout shifts&rdquo;, etc.
+          </p>
+
+          <SubSection title="Running from DevTools">
+            <Steps steps={[
+              "Open DevTools → Lighthouse tab.",
+              "Select 'Navigation' mode. Check 'Performance'.",
+              "Choose 'Desktop' for local development (Mobile uses heavy throttling; results vary more).",
+              "Click 'Analyze page load'. Wait 30–60 seconds.",
+              "Scroll to the Diagnostics and Opportunities sections — these are the actionable items.",
+              "Expand 'Largest Contentful Paint element' to see which element is the LCP candidate.",
+              "Expand 'Avoid large layout shifts' to see which elements shifted and their scores.",
+            ]} />
+          </SubSection>
+
+          <SubSection title="Running from the CLI">
+            <div className="rounded-lg bg-gray-800 px-4 py-3 font-mono text-xs space-y-1.5">
+              <div><span className="text-gray-500"># Install once</span></div>
+              <div><span className="text-green-400">npm install -g lighthouse</span></div>
+              <div className="pt-1"><span className="text-gray-500"># Run and open HTML report</span></div>
+              <div><span className="text-green-400">lighthouse http://localhost:3002/scenarios/lcp/bad --view</span></div>
+              <div className="pt-1"><span className="text-gray-500"># Compare two URLs</span></div>
+              <div><span className="text-green-400">lighthouse http://localhost:3002/scenarios/lcp/bad --output json --output-path bad.json</span></div>
+              <div><span className="text-green-400">lighthouse http://localhost:3002/scenarios/lcp/good --output json --output-path good.json</span></div>
+            </div>
+          </SubSection>
+
+          <SubSection title="Key audits for this sandbox">
+            <ul className="flex flex-col gap-2 text-sm text-gray-400">
+              <li><strong className="text-white">Preload largest contentful paint image</strong> — fires on the LCP bad page. Gone on the good page.</li>
+              <li><strong className="text-white">Reduce server response times (TTFB)</strong> — fires on the TTFB bad page. Streaming fixes it.</li>
+              <li><strong className="text-white">Avoid large layout shifts</strong> — fires on the CLS bad page. Shows per-element shift scores.</li>
+              <li><strong className="text-white">Minimize main-thread work</strong> — fires on the heavy-cpu bad page. Lists each Long Task.</li>
+              <li><strong className="text-white">Reduce JavaScript execution time</strong> — fires when module-level JS is expensive.</li>
+            </ul>
+          </SubSection>
+
+          <div className="rounded-lg bg-blue-950/40 border border-blue-900/40 px-3 py-2 text-xs text-blue-300">
+            💡 Run Lighthouse on bad vs good versions of each browser-rendering scenario and
+            compare the Performance score and audit results. The difference makes the improvement concrete.
+          </div>
+        </Section>
       </div>
     </main>
   );

@@ -72,8 +72,10 @@ export default function Home() {
         ))}
       </section>
 
-      <footer className="text-xs text-gray-600">
-        Running on port 3001. App Router hub is at port 3000.
+      <footer className="text-xs text-gray-600 flex flex-wrap gap-x-4 gap-y-1">
+        <span>Running on port 3001.</span>
+        <a href="http://localhost:3000" className="hover:text-gray-400 transition-colors">App Router hub → port 3000</a>
+        <a href="http://localhost:3002" className="hover:text-gray-400 transition-colors">Browser Rendering → port 3002</a>
       </footer>
     </main>
   );

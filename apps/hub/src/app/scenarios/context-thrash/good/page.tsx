@@ -27,7 +27,9 @@ function useNotifications() {
 // Only subscribed to UserContext — isolated from notification updates
 function UserProfile() {
   const user = useUser();
+  // eslint-disable-next-line react-hooks/purity -- intentional: simulates render work; with split contexts this only fires when user changes
   const start = performance.now();
+  // eslint-disable-next-line react-hooks/purity
   while (performance.now() - start < 5) {}
   return (
     <div className="rounded-lg border border-gray-700 bg-gray-800 p-4 flex items-center justify-between">

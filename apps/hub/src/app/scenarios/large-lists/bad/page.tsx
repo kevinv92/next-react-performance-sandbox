@@ -24,7 +24,9 @@ function DomNodeCounter({ containerRef }: { containerRef: React.RefObject<HTMLDi
   useEffect(() => {
     const el = containerRef.current;
     if (!el) return;
-    setCount(el.querySelectorAll("*").length);
+    const n = el.querySelectorAll("*").length;
+    // queueMicrotask avoids calling setState synchronously in an effect body
+    queueMicrotask(() => setCount(n));
   });
   return (
     <span className="font-mono font-bold text-2xl text-red-400">

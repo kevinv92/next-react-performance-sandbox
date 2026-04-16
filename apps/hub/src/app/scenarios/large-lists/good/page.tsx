@@ -23,6 +23,7 @@ export default function LargeListGood() {
     [filter]
   );
 
+  // eslint-disable-next-line react-hooks/incompatible-library -- TanStack Virtual returns functions that can't be memoized; safe here because we don't pass virtualizer to memoized children
   const virtualizer = useVirtualizer({
     count: filtered.length,
     getScrollElement: () => containerRef.current,

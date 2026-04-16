@@ -8,7 +8,9 @@ import { RenderTracker } from "@/components/scenario/RenderTracker";
 
 function StaticCard({ title }: { title: string }) {
   // Busy-work so the profiler shows measurable time per render
+  // eslint-disable-next-line react-hooks/purity -- intentional: simulates render cost for profiling demo
   const start = performance.now();
+  // eslint-disable-next-line react-hooks/purity
   while (performance.now() - start < 3) {}
 
   return (

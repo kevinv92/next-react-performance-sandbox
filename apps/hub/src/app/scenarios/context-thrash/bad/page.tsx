@@ -21,7 +21,9 @@ function useApp() {
 // Reads ONLY user — but re-renders every time notifications change
 function UserProfile() {
   const { user } = useApp();
+  // eslint-disable-next-line react-hooks/purity -- intentional: simulates render work to make wasted renders visible
   const start = performance.now();
+  // eslint-disable-next-line react-hooks/purity
   while (performance.now() - start < 5) {} // visible busy-work
   return (
     <div className="rounded-lg border border-gray-700 bg-gray-800 p-4 flex items-center justify-between">

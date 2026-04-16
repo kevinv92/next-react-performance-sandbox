@@ -23,6 +23,7 @@ async function getComments() {
 }
 
 export default async function DataFetchingBad() {
+  // eslint-disable-next-line react-hooks/purity -- async Server Component, not a React render; runs once per request on the server
   const t0 = Date.now();
 
   // Sequential: each await blocks the next
@@ -30,6 +31,7 @@ export default async function DataFetchingBad() {
   const posts = await getPosts();   // +600ms
   const comments = await getComments(); // +300ms
 
+  // eslint-disable-next-line react-hooks/purity -- async Server Component
   const totalMs = Date.now() - t0;  // ~1300ms
 
   return (

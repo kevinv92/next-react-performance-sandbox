@@ -8,7 +8,9 @@ import { useRef, useEffect, useState } from "react";
  */
 export function useRenderCount(): number {
   const ref = useRef(0);
+  // eslint-disable-next-line react-hooks/refs -- intentional: counting renders is the only valid use of ref mutation during render
   ref.current += 1;
+  // eslint-disable-next-line react-hooks/refs
   return ref.current;
 }
 
@@ -42,13 +44,15 @@ export function RenderTracker({ label, wasted = false }: RenderTrackerProps) {
   const count = useRenderCount();
   const [flash, setFlash] = useState(false);
 
-  // Runs after every render — triggers the flash animation
+  // Runs after every render that changes count — triggers the flash animation
   useEffect(() => {
     if (count === 1) return; // skip first render (expected)
-    setFlash(true);
-    const t = setTimeout(() => setFlash(false), 700);
-    return () => clearTimeout(t);
-  });
+    // Use setTimeout(0) instead of direct setState to satisfy react-hooks/set-state-in-effect:
+    // the flash fires a macrotask later, which is imperceptible (~0ms) but keeps effects pure.
+    const t1 = setTimeout(() => setFlash(true), 0);
+    const t2 = setTimeout(() => setFlash(false), 700);
+    return () => { clearTimeout(t1); clearTimeout(t2); };
+  }, [count]);
 
   return (
     <span

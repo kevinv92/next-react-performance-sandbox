@@ -2,6 +2,13 @@ import Link from "next/link";
 
 const scenarios = [
   {
+    slug: "ttfb",
+    title: "Time to First Byte (TTFB)",
+    description: "Async Server Component that blocks HTML response vs. streaming with Suspense so the shell arrives instantly.",
+    metric: "TTFB",
+    color: "purple",
+  },
+  {
     slug: "lcp",
     title: "Largest Contentful Paint (LCP)",
     description: "Hero image without vs. with priority preload. Directly controls when the biggest above-fold element appears.",
@@ -16,13 +23,28 @@ const scenarios = [
     color: "orange",
   },
   {
+    slug: "inp",
+    title: "Interaction to Next Paint (INP)",
+    description: "Synchronous filter over 5 000 items blocks every keystroke vs. useDeferredValue so input stays instant.",
+    metric: "INP",
+    color: "yellow",
+  },
+  {
     slug: "heavy-cpu",
     title: "Heavy CPU / Render Blocking",
-    description: "Synchronous JS at module load time blocks the browser from painting anything. Shows direct FCP and LCP impact.",
-    metric: "FCP + LCP",
+    description: "Synchronous JS at module load time blocks the browser from painting anything. Shows direct FCP and INP impact.",
+    metric: "FCP + INP",
     color: "red",
   },
 ] as const;
+
+const COLOR_BADGE: Record<string, string> = {
+  purple: "bg-purple-950 text-purple-400 border-purple-900",
+  blue: "bg-blue-950 text-blue-400 border-blue-900",
+  orange: "bg-orange-950 text-orange-400 border-orange-900",
+  yellow: "bg-yellow-950 text-yellow-400 border-yellow-900",
+  red: "bg-red-950 text-red-400 border-red-900",
+};
 
 // Mini pipeline visualization — server rendered, no JS needed
 const PIPELINE_STEPS = [
@@ -40,7 +62,16 @@ export default function Home() {
     <main className="min-h-screen flex flex-col gap-14 px-6 py-16 max-w-4xl mx-auto w-full">
 
       <header className="flex flex-col gap-3">
-        <p className="text-xs font-mono text-purple-400">apps/browser-rendering · port 3002</p>
+        <div className="flex items-center gap-3 flex-wrap">
+          <p className="text-xs font-mono text-purple-400">apps/browser-rendering · port 3002</p>
+          <span className="text-gray-700">·</span>
+          <a href="http://localhost:3000" className="text-xs font-mono text-gray-500 hover:text-gray-300 transition-colors">
+            App Router hub → port 3000
+          </a>
+          <a href="http://localhost:3001" className="text-xs font-mono text-gray-500 hover:text-gray-300 transition-colors">
+            Pages Router → port 3001
+          </a>
+        </div>
         <h1 className="text-4xl font-bold tracking-tight">Browser Rendering</h1>
         <p className="text-lg text-gray-400 max-w-2xl">
           How the browser turns bytes into pixels — and how every step maps to a
@@ -122,7 +153,7 @@ export default function Home() {
           {scenarios.map((s) => (
             <div key={s.slug} className="rounded-xl border border-gray-800 bg-gray-900 p-4 flex flex-col gap-3">
               <div>
-                <span className="text-xs px-2 py-0.5 rounded bg-blue-950 text-blue-400 border border-blue-900 font-mono">
+                <span className={`text-xs px-2 py-0.5 rounded border font-mono ${COLOR_BADGE[s.color]}`}>
                   {s.metric}
                 </span>
                 <h3 className="font-semibold text-white mt-2">{s.title}</h3>
@@ -154,6 +185,8 @@ export default function Home() {
             { label: "Chrome DevTools Performance", href: "https://developer.chrome.com/docs/devtools/performance/" },
             { label: "Optimize LCP", href: "https://web.dev/articles/optimize-lcp" },
             { label: "Avoid large layout shifts", href: "https://web.dev/articles/cls" },
+            { label: "Optimize INP", href: "https://web.dev/articles/optimize-inp" },
+            { label: "web-vitals npm package", href: "https://github.com/GoogleChrome/web-vitals" },
           ].map((r) => (
             <a key={r.href} href={r.href} target="_blank" rel="noopener noreferrer"
               className="text-xs px-3 py-1.5 rounded-lg border border-gray-700 text-gray-400 hover:border-gray-500 hover:text-white transition-colors">

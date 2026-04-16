@@ -23,6 +23,7 @@ async function getComments() {
 }
 
 export default async function DataFetchingGood() {
+  // eslint-disable-next-line react-hooks/purity -- async Server Component, not a React render; runs once per request on the server
   const t0 = Date.now();
 
   // All three start at the same time — total = max(400, 600, 300) = 600ms
@@ -32,6 +33,7 @@ export default async function DataFetchingGood() {
     getComments(),
   ]);
 
+  // eslint-disable-next-line react-hooks/purity -- async Server Component
   const totalMs = Date.now() - t0;
 
   return (

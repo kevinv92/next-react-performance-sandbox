@@ -14,8 +14,10 @@ export default function ExpensiveComputeGood() {
   const [dark, setDark] = useState(true);
 
   // Cached: only recomputes when n changes. Theme toggles skip it entirely.
+  // eslint-disable-next-line react-hooks/purity -- intentional: measuring useMemo cache-hit vs miss cost
   const t0 = performance.now();
   const result = useMemo(() => slowFib(n), [n]);
+  // eslint-disable-next-line react-hooks/purity
   const computeMs = Math.round(performance.now() - t0); // near-zero on cache hits
 
   return (

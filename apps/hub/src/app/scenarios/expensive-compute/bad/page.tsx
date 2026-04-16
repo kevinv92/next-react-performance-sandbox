@@ -15,8 +15,10 @@ export default function ExpensiveComputeBad() {
   const [dark, setDark] = useState(true);
 
   // Runs on EVERY render — even when only `dark` changed
+  // eslint-disable-next-line react-hooks/purity -- intentional: measuring render cost is the demonstration
   const t0 = performance.now();
   const result = slowFib(n);
+  // eslint-disable-next-line react-hooks/purity
   const computeMs = Math.round(performance.now() - t0);
 
   return (
